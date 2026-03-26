@@ -1,0 +1,102 @@
+server:
+  port: 8082
+
+spring:
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/account_db}
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      timeout: 2000ms
+      connect-timeout: 2000ms
+
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      properties:
+        max.block.ms: 500
+        request.timeout.ms: 1000
+        delivery.timeout.ms: 2000
+
+services:
+  customer:
+    url: ${SERVICES_CUSTOMER_URL:http://localhost:8081}
+  credit-card:
+    url: ${SERVICES_CREDITCARD_URL:http://localhost:8084}
+  credit:
+    url: ${SERVICES_CREDIT_URL:http://localhost:8083}
+
+account:
+  defaults:
+    free-transactions-limit: 5
+    commission-per-transaction: 5.00
+    minimum-opening-amount: 0.00
+
+eureka:
+  instance:
+    prefer-ip-address: true
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+
+# ─── Kafka Topics ──────────────────────────────────────────────────────────────
+kafka:
+  topics:
+    debit-card-events: debit.card.events
+    yanki-debitcard-link-request: yanki.debitcard.link.request
+    yanki-payment-bank-request: yanki.payment.bank.request
+    yanki-debitcard-link-response: yanki.debitcard.link.response
+    yanki-payment-bank-response: yanki.payment.bank.response
+# ─── Resilience4j ─────────────────────────────────────────────────────────────
+resilience4j:
+  circuitbreaker:
+    instances:
+      customerClient:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        minimum-number-of-calls: 5
+        permitted-number-of-calls-in-half-open-state: 3
+      creditCardClient:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        minimum-number-of-calls: 5
+        permitted-number-of-calls-in-half-open-state: 3
+      creditClient:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        minimum-number-of-calls: 5
+        permitted-number-of-calls-in-half-open-state: 3
+  timelimiter:
+    instances:
+      customerClient:
+        timeout-duration: 2s
+      creditCardClient:
+        timeout-duration: 2s
+      creditClient:
+        timeout-duration: 2s
+
+# ─── OpenAPI ──────────────────────────────────────────────────────────────────
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+# ─── Actuator ─────────────────────────────────────────────────────────────────
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
+
+logging:
+  level:
+    root: INFO
+    com.bank.account: DEBUG

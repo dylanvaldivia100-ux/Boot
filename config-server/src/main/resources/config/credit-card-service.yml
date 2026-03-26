@@ -1,0 +1,42 @@
+server:
+  port: 8084
+
+spring:
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/credit_card_db}
+
+services:
+  customer:
+    url: ${SERVICES_CUSTOMER_URL:http://localhost:8081}
+  credit:
+    url: ${SERVICES_CREDIT_URL:http://localhost:8083}
+
+eureka:
+  instance:
+    prefer-ip-address: true
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      default:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        minimum-number-of-calls: 5
+  timelimiter:
+    instances:
+      default:
+        timeout-duration: 2s
+
+springdoc:
+  api-docs:
+    path: /api-docs
+
+logging:
+  level:
+    root: INFO
+    com.bank.creditcard: DEBUG

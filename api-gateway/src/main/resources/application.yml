@@ -1,0 +1,214 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 2000ms
+      connect-timeout: 2000ms
+
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+
+      # IMPORTANTE: NO definir default-filters con RequestRateLimiter.
+      # En Spring Cloud 2023 causa conflicto con los filtros por ruta.
+      # Se define RequestRateLimiter únicamente dentro de cada ruta.
+
+      routes:
+        # ─── Auth Service (PÚBLICO - sin Circuit Breaker de autenticación) ──────
+        - id: auth-service
+          uri: lb://auth-service
+          predicates:
+            - Path=/api/v1/auth/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: authCB
+                fallbackUri: forward:/fallback/auth
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@ipKeyResolver}"
+
+        # ─── Customer Service ─────────────────────────────────────────────────
+        - id: customer-service
+          uri: lb://customer-service
+          predicates:
+            - Path=/api/v1/customers/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: customerCB
+                fallbackUri: forward:/fallback/customer
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 20
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@ipKeyResolver}"
+
+        # ─── Account Service ──────────────────────────────────────────────────
+        - id: account-service
+          uri: lb://account-service
+          predicates:
+            - Path=/api/v1/accounts/**,/api/v1/transactions/**,/api/v1/transfers/**,/api/v1/reports/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: accountCB
+                fallbackUri: forward:/fallback/account
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 20
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@ipKeyResolver}"
+
+        # ─── Credit Service ───────────────────────────────────────────────────
+        - id: credit-service
+          uri: lb://credit-service
+          predicates:
+            - Path=/api/v1/credits/**,/api/v1/credit-payments/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: creditCB
+                fallbackUri: forward:/fallback/credit
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 20
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@ipKeyResolver}"
+
+        # ─── Credit Card Service ──────────────────────────────────────────────
+        - id: credit-card-service
+          uri: lb://credit-card-service
+          predicates:
+            - Path=/api/v1/credit-cards/**,/api/v1/credit-card-transactions/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: creditCardCB
+                fallbackUri: forward:/fallback/credit-card
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 20
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@ipKeyResolver}"
+
+          # ─── Yanki Wallet Service ─────────────────────────────────────────────
+        - id: yanki-service
+          uri: lb://yanki-service
+          predicates:
+            - Path=/api/v1/yanki/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: yankiCB
+                fallbackUri: forward:/fallback/yanki
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@ipKeyResolver}"
+
+eureka:
+  instance:
+    hostname: localhost
+    prefer-ip-address: true
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    fetch-registry: true
+    register-with-eureka: true
+    eureka-server-connect-timeout-seconds: 5
+    eureka-server-read-timeout-seconds: 5
+    initial-instance-info-replication-interval-seconds: 10
+
+# ─── JWT (clave compartida con auth-service vía config-server) ─────────────
+jwt:
+  secret: "dGhpc0lzQVZlcnlTZWN1cmVTZWNyZXRLZXlGb3JKV1RUb2tlbkdlbmVyYXRpb25JbkJhbmtNaWNyb3NlcnZpY2VzUHJvamVjdFYy"
+
+# ─── Resilience4j ─────────────────────────────────────────────────────────
+resilience4j:
+  circuitbreaker:
+    instances:
+      authCB:
+        sliding-window-size: 10
+        failure-rate-threshold: 80
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        minimum-number-of-calls: 5
+      customerCB:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+      accountCB:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+      creditCB:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+      creditCardCB:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+      yankiCB:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        minimum-number-of-calls: 5
+  timelimiter:
+    instances:
+      authCB:
+        timeout-duration: 10s
+      customerCB:
+        timeout-duration: 2s
+      accountCB:
+        timeout-duration: 2s
+      creditCB:
+        timeout-duration: 2s
+      creditCardCB:
+        timeout-duration: 2s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    gateway:
+      enabled: true
+  health:
+    circuitbreakers:
+      enabled: true
+    redis:
+      enabled: true
+
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    com.bank.gateway: DEBUG
+    com.netflix.discovery: WARN
+    com.netflix.eureka: WARN
